@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Smart Map Dashboard</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Poppins', sans-serif;
+        }
+
+        body {
+            background: #f4f6f9;
+        }
+
+        /* 🔷 NAVBAR */
+        .navbar {
+            height: 60px;
+            background: linear-gradient(90deg, #1e3c72, #2a5298);
+            color: white;
+            padding: 0 30px;
+            font-size: 20px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .logout {
+            cursor: pointer;
+            font-size: 14px;
+            background: white;
+            color: #2a5298;
+            padding: 6px 12px;
+            border-radius: 6px;
+        }
+
+        /* 🌍 MAP */
+        #map {
+            height: calc(100vh - 60px);
+            width: 100%;
+        }
+
+        /* 🎛 CONTROL PANEL */
+        .controls {
+            position: absolute;
+            top: 80px;
+            left: 20px;
+            width: 220px;
+            background: white;
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            z-index: 1000;
+        }
+
+        select, button {
+            width: 100%;
+            padding: 10px;
+            margin: 8px 0;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+        }
+
+        button {
+            background: #2a5298;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1e3c72;
+        }
+
+        /* 📊 INFO BOX (RIGHT SIDE — NO OVERLAP) */
+        .info-box {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 240px;
+            background: white;
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            font-size: 14px;
+            z-index: 1000;
+        }
+
+    </style>
+</head>
+
+<body>
+
+<!-- 🔷 NAVBAR -->
+<div class="navbar">
+    🗺️ Smart Map
+    <div class="logout" onclick="logout()">Logout</div>
+</div>
+
+<!-- 🎛 CONTROLS -->
+<div class="controls">
+    <b>Select Travel Mode</b>
+
+    <select id="mode">
+        <option value="car">🚗 Car</option>
+        <option value="bike">🚴 Bike</option>
+        <option value="walk">🚶 Walk</option>
+    </select>
+
+    <button onclick="resetMap()">Reset Map</button>
+
+    <small>Click map: Start → End</small>
+</div>
+
+<!-- 🌍 MAP -->
+<div id="map"></div>
+
+<!-- 📊 INFO -->
+<div class="info-box" id="info">
+    📏 Distance: -- <br>
+    ⏱ Time: --
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+var map = L.map('map').setView([28.6139, 77.2090], 12);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {}).addTo(map);
+
+let start = null;
+let end = null;
+
+let startMarker, endMarker, polyline;
+
+// 📍 CLICK TO SELECT
+map.on('click', function(e) {
+
+    if (!start) {
+        start = `${e.latlng.lng},${e.latlng.lat}`;
+        startMarker = L.marker(e.latlng).addTo(map).bindPopup("Start").openPopup();
+
+    } else if (!end) {
+        end = `${e.latlng.lng},${e.latlng.lat}`;
+        endMarker = L.marker(e.latlng).addTo(map).bindPopup("End").openPopup();
+
+        getRoute();
+    } else {
+        alert("Click Reset to choose again");
+    }
+});
+
+// 🚀 GET ROUTE
+function getRoute() {
+
+    let mode = document.getElementById("mode").value;
+
+    fetch(`/get_route?start=${start}&end=${end}&mode=${mode}`)
+    .then(res => res.json())
+    .then(data => {
+
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+
+        if (polyline) map.removeLayer(polyline);
+
+        polyline = L.polyline(data.route, {
+            color: '#007BFF',
+            weight: 6
+        }).addTo(map);
+
+        map.fitBounds(polyline.getBounds());
+
+        let marker = L.marker(data.route[0]).addTo(map);
+
+        let i = 0;
+        function animate() {
+            if (i < data.route.length) {
+                marker.setLatLng(data.route[i]);
+                i++;
+                setTimeout(animate, 20);
+            }
+        }
+        animate();
+
+        document.getElementById("info").innerHTML =
+            "📏 Distance: " + (data.distance/1000).toFixed(2) + " km<br>" +
+            "⏱ Time: " + (data.duration/60).toFixed(2) + " mins";
+    });
+}
+
+// 🔄 RESET
+function resetMap() {
+    start = null;
+    end = null;
+
+    if (startMarker) map.removeLayer(startMarker);
+    if (endMarker) map.removeLayer(endMarker);
+    if (polyline) map.removeLayer(polyline);
+}
+
+// 🔐 LOGOUT
+function logout() {
+    window.location.href = "/logout";
+}
+</script>
+
+</body>
+</html>
